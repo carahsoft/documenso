@@ -44,7 +44,8 @@ scimRouter.get('/ResourceTypes', getResourceTypesHandler);
 scimRouter.get('/Schemas', getSchemasHandler);
 
 // Apply authentication middleware to user management routes
-scimRouter.use('/Users*', scimAuthMiddleware);
+scimRouter.use('/Users', scimAuthMiddleware);
+scimRouter.use('/Users/*', scimAuthMiddleware);
 
 // User endpoints
 scimRouter.get('/Users', listUsersHandler);
