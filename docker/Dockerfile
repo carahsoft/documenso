@@ -1,7 +1,7 @@
 ###########################
 #     BASE CONTAINER      #
 ###########################
-FROM node:22-alpine3.20 AS base
+FROM node:22.24.0-alpine3.24 AS base
 
 RUN apk add --no-cache openssl
 

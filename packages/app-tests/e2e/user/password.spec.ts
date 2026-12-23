@@ -109,3 +109,53 @@ test('[USER] can reset password via user settings', async ({ page }: { page: Pag
   await page.waitForURL('/settings/profile');
   await expect(page).toHaveURL('/settings/profile');
 });
+
+test('[USER] cannot create a password via forgot password for SSO users', async ({
+  page,
+}: {
+  page: Page;
+}) => {
+  const linkedPassword = 'Test123!';
+
+  // Provisioned without a password, e.g. by SCIM.
+  const { user: passwordlessUser } = await seedUser();
+  await prisma.user.update({ where: { id: passwordlessUser.id }, data: { password: null } });
+
+  // Has a password, but is also linked to an SSO account.
+  const { user: linkedUser } = await seedUser({ password: linkedPassword });
+  await prisma.account.create({
+    data: {
+      type: 'oauth',
+      provider: 'entra',
+      providerAccountId: `test-${linkedUser.id}`,
+      userId: linkedUser.id,
+    },
+  });
+
+  for (const user of [passwordlessUser, linkedUser]) {
+    const before = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+
+    // The response must not reveal that the reset was refused.
+    const forgotResponse = await page.request.post(
+      'http://localhost:3000/api/auth/email-password/forgot-password',
+      { data: { email: user.email } },
+    );
+    expect(forgotResponse.status()).toBe(201);
+    expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
+
+    // A token which already exists must not be usable either.
+    const token = `test-reset-token-${user.id}`;
+    await prisma.passwordResetToken.create({
+      data: { token, userId: user.id, expiry: new Date(Date.now() + 60_000) },
+    });
+
+    const resetResponse = await page.request.post(
+      'http://localhost:3000/api/auth/email-password/reset-password',
+      { data: { token, password: 'Attacker124!' } },
+    );
+    expect(resetResponse.ok()).toBe(false);
+
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(after.password).toBe(before.password);
+  }
+});

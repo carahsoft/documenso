@@ -7,6 +7,7 @@ import { SALT_ROUNDS } from '../../constants/auth';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobsClient } from '../../jobs/client';
 import type { RequestMetadata } from '../../universal/extract-request-metadata';
+import { canResetPassword } from './can-reset-password';
 
 export type ResetPasswordOptions = {
   token: string;
@@ -30,12 +31,17 @@ export const resetPassword = async ({ token, password, requestMetadata }: ResetP
           email: true,
           name: true,
           password: true,
+          accounts: {
+            select: {
+              id: true,
+            },
+          },
         },
       },
     },
   });
 
-  if (!foundToken) {
+  if (!foundToken || !canResetPassword(foundToken.user)) {
     throw new AppError('INVALID_TOKEN');
   }
 

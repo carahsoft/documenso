@@ -4,6 +4,7 @@ import { prisma } from '@documenso/prisma';
 
 import { ONE_HOUR } from '../../constants/time';
 import { sendForgotPassword } from '../auth/send-forgot-password';
+import { canResetPassword } from './can-reset-password';
 
 export const forgotPassword = async ({ email }: { email: string }) => {
   const user = await prisma.user.findFirst({
@@ -13,9 +14,17 @@ export const forgotPassword = async ({ email }: { email: string }) => {
         mode: 'insensitive',
       },
     },
+    include: {
+      accounts: {
+        select: {
+          id: true,
+        },
+      },
+    },
   });
 
-  if (!user) {
+  // Return silently so the response does not reveal whether the account exists.
+  if (!user || !canResetPassword(user)) {
     return;
   }
 
